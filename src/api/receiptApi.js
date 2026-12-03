@@ -2,9 +2,52 @@ import axios from 'axios';
 import { OCR_URL, authHeaders, clearToken } from './client';
 import { normalizeReceiptResponse } from '../lib/receiptEdit';
 
-export async function uploadReceiptImage(imageBlob) {
+export const EXTRACT_MAX_IMAGES = 5;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MiB
+const ALLOWED_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+
+function blobExtension(blob) {
+  const type = (blob?.type || '').toLowerCase();
+  if (type === 'image/png') return 'png';
+  return 'jpg';
+}
+
+export function isAllowedImageType(type) {
+  return ALLOWED_MIME.has(String(type || '').toLowerCase());
+}
+
+export function validateReceiptImages(images) {
+  if (!images?.length) {
+    return { ok: false, code: 'required' };
+  }
+  if (images.length > EXTRACT_MAX_IMAGES) {
+    return { ok: false, code: 'tooMany' };
+  }
+  for (let i = 0; i < images.length; i += 1) {
+    const img = images[i];
+    const type = img?.type || '';
+    if (type && !isAllowedImageType(type)) {
+      return { ok: false, code: 'badType', index: i };
+    }
+    if (typeof img?.size === 'number' && img.size > MAX_IMAGE_BYTES) {
+      return { ok: false, code: 'tooLarge', index: i };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * Upload 1–N receipt photos (top → bottom order).
+ * Always sends multipart field `images` (works for single and multi).
+ * @param {Blob[]} images
+ */
+export async function uploadReceiptImage(images) {
+  const list = Array.isArray(images) ? images : [images];
   const formData = new FormData();
-  formData.append('image', imageBlob, 'receipt.png');
+  list.forEach((blob, i) => {
+    const ext = blobExtension(blob);
+    formData.append('images', blob, `receipt-${i + 1}.${ext}`);
+  });
 
   const response = await axios.post(OCR_URL, formData, {
     headers: {
@@ -16,9 +59,29 @@ export async function uploadReceiptImage(imageBlob) {
   return normalizeReceiptResponse(response.data);
 }
 
+function mapBackendUploadMessage(raw) {
+  const msg = String(raw || '').toLowerCase();
+  if (!msg) return null;
+  if (msg.includes('image file is required')) {
+    return 'Gambar resi wajib diunggah.';
+  }
+  if (msg.includes('too many images')) {
+    return `Terlalu banyak foto. Maksimal ${EXTRACT_MAX_IMAGES} foto per unggahan.`;
+  }
+  if (msg.includes('payload too large')) {
+    return 'Ukuran unggahan terlalu besar. Maksimal 5 MB per foto.';
+  }
+  if (msg.includes('image must be jpg') || msg.includes('jpeg, or png')) {
+    return 'Format gambar harus JPG, JPEG, atau PNG.';
+  }
+  return null;
+}
+
 export function getUploadErrorMessage(error) {
   const status = error.response?.status;
   const body = error.response?.data;
+  const rawMsg = body?.status || body?.message || body?.data || '';
+  const mapped = mapBackendUploadMessage(rawMsg);
 
   if (status === 401) {
     clearToken();
@@ -33,8 +96,11 @@ export function getUploadErrorMessage(error) {
   if (status === 429) {
     return 'Terlalu banyak permintaan. Coba lagi sebentar.';
   }
+  if (status === 413 || mapped) {
+    return mapped || 'Ukuran unggahan terlalu besar. Maksimal 5 MB per foto.';
+  }
   if (error.response) {
-    const msg = body?.status || body?.message || error.response.statusText;
+    const msg = rawMsg || error.response.statusText;
     return `Error: ${status} - ${msg}`;
   }
   if (error.request) {

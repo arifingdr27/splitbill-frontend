@@ -10,11 +10,18 @@ import GoogleLoginButton from '../auth/GoogleLoginButton';
 import LoginRequiredButton from '../../components/LoginRequiredButton';
 import LanguageToggle from '../../components/LanguageToggle';
 import { getToken } from '../../api/client';
+import {
+  EXTRACT_MAX_IMAGES,
+  isAllowedImageType,
+  MAX_IMAGE_BYTES,
+  validateReceiptImages,
+} from '../../api/receiptApi';
 import { dataURLtoBlob } from '../../lib/receiptEdit';
 import { getUiLabels } from '../../lib/pdfLabels';
 
 function ReceiptUpload() {
-  const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedImages, setSelectedImages] = useState([]);
+  const [isAddingMore, setIsAddingMore] = useState(false);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -30,6 +37,9 @@ function ReceiptUpload() {
   const uiLanguage = useSelector((state) => state.ui.language);
   const t = getUiLabels(uiLanguage);
   const isLoggedIn = Boolean(token || getToken());
+  const canAddMore = selectedImages.length < EXTRACT_MAX_IMAGES;
+  const showCaptureActions =
+    selectedImages.length === 0 || isAddingMore || isCameraActive;
 
   useEffect(() => {
     if (isLoggedIn) {
@@ -56,6 +66,10 @@ function ReceiptUpload() {
     }
   }, [receiptData, navigate, dispatch]);
 
+  const syncOriginalPreview = (images) => {
+    dispatch(setOriginalImageUrl(images[0]?.preview || null));
+  };
+
   const showCustomModal = (message) => {
     setModalMessage(message);
     setShowModal(true);
@@ -67,7 +81,22 @@ function ReceiptUpload() {
   };
 
   const handleChooseFromGallery = () => {
+    if (!canAddMore) {
+      showCustomModal(t.maxPhotosReached);
+      return;
+    }
     fileInputRef.current.click();
+  };
+
+  const appendImage = (preview) => {
+    if (selectedImages.length >= EXTRACT_MAX_IMAGES) {
+      showCustomModal(t.maxPhotosReached);
+      return;
+    }
+    const next = [...selectedImages, { preview }];
+    setSelectedImages(next);
+    syncOriginalPreview(next);
+    setIsAddingMore(false);
   };
 
   const handleSubmit = async () => {
@@ -75,32 +104,63 @@ function ReceiptUpload() {
       showCustomModal(t.loginFirst);
       return;
     }
-    if (!selectedImage) {
+    if (!selectedImages.length) {
       showCustomModal(t.selectImageFirst);
       return;
     }
 
+    const blobs = selectedImages.map((img) => dataURLtoBlob(img.preview));
+    const validation = validateReceiptImages(blobs);
+    if (!validation.ok) {
+      if (validation.code === 'tooMany') {
+        showCustomModal(t.maxPhotosReached);
+      } else if (validation.code === 'badType') {
+        showCustomModal(t.invalidImageType);
+      } else if (validation.code === 'tooLarge') {
+        showCustomModal(t.imageTooLarge((validation.index ?? 0) + 1));
+      } else {
+        showCustomModal(t.selectImageFirst);
+      }
+      return;
+    }
+
     try {
-      const imageBlob = dataURLtoBlob(selectedImage);
-      await dispatch(uploadReceipt(imageBlob)).unwrap();
+      await dispatch(uploadReceipt(blobs)).unwrap();
     } catch {
       // Error sudah ditangani lewat state.error + modal
     }
   };
 
   const handleFileChange = (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setSelectedImage(reader.result);
-        dispatch(setOriginalImageUrl(reader.result));
-      };
-      reader.readAsDataURL(file);
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!canAddMore) {
+      showCustomModal(t.maxPhotosReached);
+      return;
     }
+    if (!isAllowedImageType(file.type)) {
+      showCustomModal(t.invalidImageType);
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      showCustomModal(t.imageTooLarge(selectedImages.length + 1));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      appendImage(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
 
   const startCamera = async () => {
+    if (!canAddMore) {
+      showCustomModal(t.maxPhotosReached);
+      return;
+    }
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -138,6 +198,11 @@ function ReceiptUpload() {
   };
 
   const handleTakePhoto = () => {
+    if (!canAddMore) {
+      showCustomModal(t.maxPhotosReached);
+      stopCamera();
+      return;
+    }
     if (videoRef.current && canvasRef.current) {
       const video = videoRef.current;
       const canvas = canvasRef.current;
@@ -145,8 +210,14 @@ function ReceiptUpload() {
       canvas.height = video.videoHeight;
       canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
       const imageURL = canvas.toDataURL('image/png');
-      setSelectedImage(imageURL);
-      dispatch(setOriginalImageUrl(imageURL));
+      const blob = dataURLtoBlob(imageURL);
+      if (blob.size > MAX_IMAGE_BYTES) {
+        showCustomModal(t.imageTooLarge(selectedImages.length + 1));
+        stopCamera();
+        setIsAddingMore(false);
+        return;
+      }
+      appendImage(imageURL);
       stopCamera();
     }
   };
@@ -162,9 +233,41 @@ function ReceiptUpload() {
     };
   }, [stream]);
 
-  const handleResetSelectedImage = () => {
-    setSelectedImage(null);
+  const handleResetSelectedImages = () => {
+    stopCamera();
+    setSelectedImages([]);
+    setIsAddingMore(false);
     dispatch(setOriginalImageUrl(null));
+  };
+
+  const handleRemoveImage = (index) => {
+    const next = selectedImages.filter((_, i) => i !== index);
+    setSelectedImages(next);
+    syncOriginalPreview(next);
+    if (next.length === 0) setIsAddingMore(false);
+  };
+
+  const handleMoveImage = (index, direction) => {
+    const target = index + direction;
+    if (target < 0 || target >= selectedImages.length) return;
+    const next = [...selectedImages];
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    setSelectedImages(next);
+    syncOriginalPreview(next);
+  };
+
+  const handleStartAddMore = () => {
+    if (!canAddMore) {
+      showCustomModal(t.maxPhotosReached);
+      return;
+    }
+    setIsAddingMore(true);
+  };
+
+  const handleCancelAddMore = () => {
+    stopCamera();
+    setIsAddingMore(false);
   };
 
   return (
@@ -172,11 +275,11 @@ function ReceiptUpload() {
       <div className="bg-white rounded-lg shadow-md p-6 w-full max-w-md">
         <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <div className="justify-self-start">
-            {selectedImage ? (
+            {selectedImages.length > 0 ? (
               <button
                 type="button"
                 className="text-gray-600 font-semibold"
-                onClick={handleResetSelectedImage}
+                onClick={handleResetSelectedImages}
                 aria-label={t.cancel}
               >
                 <svg
@@ -262,18 +365,18 @@ function ReceiptUpload() {
           className="relative rounded-md border-2 border-dashed border-gray-400 p-4 mb-4 flex items-center justify-center overflow-hidden"
           style={{ minHeight: '200px' }}
         >
-          {selectedImage ? (
-            <img
-              src={selectedImage}
-              alt={t.selectedReceiptAlt}
-              className="w-full h-auto object-contain rounded-md"
-            />
-          ) : isCameraActive ? (
+          {isCameraActive ? (
             <video
               ref={videoRef}
               className="w-full h-auto rounded-md"
               autoPlay
               playsInline
+            />
+          ) : selectedImages.length > 0 ? (
+            <img
+              src={selectedImages[selectedImages.length - 1].preview}
+              alt={t.selectedReceiptAlt}
+              className="w-full h-auto object-contain rounded-md"
             />
           ) : (
             <div className="text-center text-gray-600">
@@ -297,8 +400,117 @@ function ReceiptUpload() {
           <canvas ref={canvasRef} className="hidden" />
         </div>
 
-        {selectedImage ? (
+        {selectedImages.length > 0 && !isCameraActive && (
+          <div className="mb-4 space-y-3">
+            <p className="text-xs text-gray-500 text-center">{t.multiPhotoHint}</p>
+            <ul className="flex flex-col gap-2">
+              {selectedImages.map((img, index) => (
+                <li
+                  key={`${index}-${img.preview.slice(0, 32)}`}
+                  className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 p-2"
+                >
+                  <span className="w-5 shrink-0 text-center text-xs font-semibold text-gray-600">
+                    {index + 1}
+                  </span>
+                  <img
+                    src={img.preview}
+                    alt={t.photoSegmentAlt(index + 1)}
+                    className="h-14 w-14 shrink-0 rounded object-cover"
+                  />
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleMoveImage(index, -1)}
+                      disabled={index === 0 || loading}
+                      className="rounded p-1.5 text-gray-600 hover:bg-gray-200 disabled:opacity-40"
+                      aria-label={t.movePhotoUp}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-4 w-4"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M5 15l7-7 7 7"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveImage(index, 1)}
+                      disabled={index === selectedImages.length - 1 || loading}
+                      className="rounded p-1.5 text-gray-600 hover:bg-gray-200 disabled:opacity-40"
+                      aria-label={t.movePhotoDown}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-4 w-4"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M19 9l-7 7-7-7"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveImage(index)}
+                      disabled={loading}
+                      className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                      aria-label={t.removePhoto}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-4 w-4"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M6 18L18 6M6 6l12 12"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <input
+          type="file"
+          accept="image/jpeg,image/jpg,image/png,.jpg,.jpeg,.png"
+          onChange={handleFileChange}
+          className="hidden"
+          ref={fileInputRef}
+        />
+
+        {selectedImages.length > 0 && !showCaptureActions ? (
           <div className="flex flex-col space-y-2">
+            {canAddMore && (
+              <button
+                type="button"
+                onClick={handleStartAddMore}
+                disabled={loading}
+                className="w-full border border-blue-500 text-blue-600 hover:bg-blue-50 font-bold py-3 rounded-md transition duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {t.addNextPhoto}
+              </button>
+            )}
             <LoginRequiredButton
               locked={!isLoggedIn}
               disabled={loading}
@@ -308,54 +520,55 @@ function ReceiptUpload() {
               {loading ? t.submitting : t.submit}
             </LoginRequiredButton>
             <button
-              onClick={handleResetSelectedImage}
+              onClick={handleResetSelectedImages}
               className="bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={loading}
             >
               {t.cancel}
             </button>
           </div>
+        ) : isCameraActive ? (
+          <div className="flex flex-col space-y-2">
+            <button
+              onClick={handleTakePhoto}
+              className="bg-green-500 hover:bg-green-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
+            >
+              {t.takePhoto}
+            </button>
+            <button
+              onClick={() => {
+                stopCamera();
+                if (selectedImages.length > 0) setIsAddingMore(false);
+              }}
+              className="bg-red-500 hover:bg-red-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
+            >
+              {t.cancelCamera}
+            </button>
+          </div>
         ) : (
-          <div>
-            {isCameraActive ? (
-              <div className="flex flex-col space-y-2">
-                <button
-                  onClick={handleTakePhoto}
-                  className="bg-green-500 hover:bg-green-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
-                >
-                  {t.takePhoto}
-                </button>
-                <button
-                  onClick={stopCamera}
-                  className="bg-red-500 hover:bg-red-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
-                >
-                  {t.cancelCamera}
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col space-y-2">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  className="hidden"
-                  ref={fileInputRef}
-                />
-                <LoginRequiredButton
-                  locked={!isLoggedIn}
-                  onClick={handleChooseFromGallery}
-                  className="w-full bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
-                >
-                  {t.chooseFromGallery}
-                </LoginRequiredButton>
-                <LoginRequiredButton
-                  locked={!isLoggedIn}
-                  onClick={startCamera}
-                  className="w-full bg-green-500 hover:bg-green-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
-                >
-                  {t.takePhoto}
-                </LoginRequiredButton>
-              </div>
+          <div className="flex flex-col space-y-2">
+            <LoginRequiredButton
+              locked={!isLoggedIn}
+              onClick={handleChooseFromGallery}
+              className="w-full bg-blue-500 hover:bg-blue-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
+            >
+              {t.chooseFromGallery}
+            </LoginRequiredButton>
+            <LoginRequiredButton
+              locked={!isLoggedIn}
+              onClick={startCamera}
+              className="w-full bg-green-500 hover:bg-green-700 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
+            >
+              {t.takePhoto}
+            </LoginRequiredButton>
+            {isAddingMore && selectedImages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleCancelAddMore}
+                className="bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 rounded-md transition duration-300 ease-in-out"
+              >
+                {t.cancel}
+              </button>
             )}
           </div>
         )}

@@ -10,9 +10,9 @@ const initialState = {
 
 export const uploadReceipt = createAsyncThunk(
   'receipt/uploadReceipt',
-  async (imageBlob, { rejectWithValue }) => {
+  async (images, { rejectWithValue }) => {
     try {
-      return await uploadReceiptImage(imageBlob);
+      return await uploadReceiptImage(images);
     } catch (error) {
       return rejectWithValue(getUploadErrorMessage(error));
     }

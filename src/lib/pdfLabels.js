@@ -39,6 +39,17 @@ const LABELS = {
       'Gagal mengakses kamera belakang atau tidak ditemukan. Mencoba kamera depan...',
     cameraFailed:
       'Gagal mengakses kamera. Pastikan izin kamera telah diberikan.',
+    addNextPhoto: 'Tambah foto bagian berikutnya',
+    multiPhotoHint:
+      'Foto dari atas ke bawah. Biarkan sedikit overlap antar foto. Maks. 5 foto (JPG/PNG, ≤5 MB).',
+    photoSegmentAlt: (n) => `Bagian resi ${n}`,
+    movePhotoUp: 'Pindah ke atas',
+    movePhotoDown: 'Pindah ke bawah',
+    removePhoto: 'Hapus foto',
+    maxPhotosReached: 'Maksimal 5 foto per unggahan.',
+    invalidImageType: 'Format gambar harus JPG, JPEG, atau PNG.',
+    imageTooLarge: (n) =>
+      `Foto ${n} terlalu besar. Maksimal 5 MB per foto.`,
 
     // Receipt details
     receiptDetailsTitle: 'Detail resi',
@@ -213,6 +224,17 @@ const LABELS = {
       'Could not access the rear camera. Trying the front camera...',
     cameraFailed:
       'Could not access the camera. Please allow camera permission.',
+    addNextPhoto: 'Add next section photo',
+    multiPhotoHint:
+      'Shoot top to bottom. Leave a little overlap between photos. Max 5 photos (JPG/PNG, ≤5 MB).',
+    photoSegmentAlt: (n) => `Receipt section ${n}`,
+    movePhotoUp: 'Move up',
+    movePhotoDown: 'Move down',
+    removePhoto: 'Remove photo',
+    maxPhotosReached: 'Maximum 5 photos per upload.',
+    invalidImageType: 'Image must be JPG, JPEG, or PNG.',
+    imageTooLarge: (n) =>
+      `Photo ${n} is too large. Maximum 5 MB per photo.`,
 
     // Receipt details
     receiptDetailsTitle: 'Receipt details',
