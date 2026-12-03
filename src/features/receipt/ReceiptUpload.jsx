@@ -21,6 +21,7 @@ import { getUiLabels } from '../../lib/pdfLabels';
 
 function ReceiptUpload() {
   const [selectedImages, setSelectedImages] = useState([]);
+  const [previewIndex, setPreviewIndex] = useState(0);
   const [isAddingMore, setIsAddingMore] = useState(false);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -95,6 +96,7 @@ function ReceiptUpload() {
     }
     const next = [...selectedImages, { preview }];
     setSelectedImages(next);
+    setPreviewIndex(next.length - 1);
     syncOriginalPreview(next);
     setIsAddingMore(false);
   };
@@ -236,6 +238,7 @@ function ReceiptUpload() {
   const handleResetSelectedImages = () => {
     stopCamera();
     setSelectedImages([]);
+    setPreviewIndex(0);
     setIsAddingMore(false);
     dispatch(setOriginalImageUrl(null));
   };
@@ -244,6 +247,12 @@ function ReceiptUpload() {
     const next = selectedImages.filter((_, i) => i !== index);
     setSelectedImages(next);
     syncOriginalPreview(next);
+    setPreviewIndex((prev) => {
+      if (next.length === 0) return 0;
+      if (prev > index) return prev - 1;
+      if (prev >= next.length) return next.length - 1;
+      return prev;
+    });
     if (next.length === 0) setIsAddingMore(false);
   };
 
@@ -255,6 +264,12 @@ function ReceiptUpload() {
     next.splice(target, 0, item);
     setSelectedImages(next);
     syncOriginalPreview(next);
+    setPreviewIndex((prev) => {
+      if (prev === index) return target;
+      if (index < prev && target >= prev) return prev - 1;
+      if (index > prev && target <= prev) return prev + 1;
+      return prev;
+    });
   };
 
   const handleStartAddMore = () => {
@@ -374,8 +389,14 @@ function ReceiptUpload() {
             />
           ) : selectedImages.length > 0 ? (
             <img
-              src={selectedImages[selectedImages.length - 1].preview}
-              alt={t.selectedReceiptAlt}
+              src={
+                selectedImages[
+                  Math.min(previewIndex, selectedImages.length - 1)
+                ].preview
+              }
+              alt={t.photoSegmentAlt(
+                Math.min(previewIndex, selectedImages.length - 1) + 1
+              )}
               className="w-full h-auto object-contain rounded-md"
             />
           ) : (
@@ -407,16 +428,26 @@ function ReceiptUpload() {
               {selectedImages.map((img, index) => (
                 <li
                   key={`${index}-${img.preview.slice(0, 32)}`}
-                  className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 p-2"
+                  className={`flex items-center gap-2 rounded-md border p-2 transition ${
+                    index === previewIndex
+                      ? 'border-blue-500 bg-blue-50'
+                      : 'border-gray-200 bg-gray-50'
+                  }`}
                 >
-                  <span className="w-5 shrink-0 text-center text-xs font-semibold text-gray-600">
-                    {index + 1}
-                  </span>
-                  <img
-                    src={img.preview}
-                    alt={t.photoSegmentAlt(index + 1)}
-                    className="h-14 w-14 shrink-0 rounded object-cover"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setPreviewIndex(index)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <span className="w-5 shrink-0 text-center text-xs font-semibold text-gray-600">
+                      {index + 1}
+                    </span>
+                    <img
+                      src={img.preview}
+                      alt={t.photoSegmentAlt(index + 1)}
+                      className="h-14 w-14 shrink-0 rounded object-cover"
+                    />
+                  </button>
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     <button
                       type="button"
