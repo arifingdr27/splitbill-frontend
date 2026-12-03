@@ -23,6 +23,7 @@ import {
 import { resolveUnitPrice } from '../../lib/splitMath';
 import { getUiLabels } from '../../lib/pdfLabels';
 import ImageLightbox from '../../components/ImageLightbox';
+import ReceiptImageCarousel from '../../components/ReceiptImageCarousel';
 
 function feeTypeLabel(fee, t) {
   if (fee?.name) return fee.name;
@@ -44,9 +45,13 @@ function ReceiptDetails() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const { receiptData, loading, error, originalImageUrl } = useSelector(
-    (state) => state.receipt
-  );
+  const {
+    receiptData,
+    loading,
+    error,
+    originalImageUrl,
+    originalImageUrls = [],
+  } = useSelector((state) => state.receipt);
   const uiLanguage = useSelector((state) => state.ui.language);
   const t = getUiLabels(uiLanguage);
 
@@ -109,6 +114,12 @@ function ReceiptDetails() {
   const currency = getReceiptCurrency(displayedReceipt);
   const totalItems = displayedReceipt.items.length;
   const payment = parseMoneyAmount(displayedReceipt.totals.payment);
+  const receiptGallery =
+    originalImageUrls.length > 0
+      ? originalImageUrls
+      : originalImageUrl || displayedReceipt.image_url
+        ? [originalImageUrl || displayedReceipt.image_url]
+        : [];
   const hasItems =
     (editedReceipt?.items?.length ?? displayedReceipt.items?.length ?? 0) > 0;
 
@@ -284,23 +295,17 @@ function ReceiptDetails() {
               )}
             </p>
             <div className="rounded-md overflow-hidden shadow-sm">
-              {(originalImageUrl || displayedReceipt.image_url) && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPreviewImage(
-                      originalImageUrl || displayedReceipt.image_url
-                    )
-                  }
-                  className="block w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
-                  aria-label={t.tapToEnlarge}
-                >
-                  <img
-                    src={originalImageUrl || displayedReceipt.image_url}
-                    alt={t.uploadedReceiptAlt}
-                    className="w-full h-auto object-cover"
-                  />
-                </button>
+              {receiptGallery.length > 0 && (
+                <ReceiptImageCarousel
+                  images={receiptGallery}
+                  alt={t.uploadedReceiptAlt}
+                  enlargeLabel={t.tapToEnlarge}
+                  prevLabel={t.prevPhoto}
+                  nextLabel={t.nextPhoto}
+                  photoOfLabel={t.photoOf}
+                  onEnlarge={setPreviewImage}
+                  imgClassName="w-full h-auto object-cover"
+                />
               )}
             </div>
           </div>

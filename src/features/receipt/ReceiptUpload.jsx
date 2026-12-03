@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   uploadReceipt,
   setOriginalImageUrl,
+  setOriginalImageUrls,
 } from './receiptSlice';
 import { loadQuota, logout } from '../auth/authSlice';
 import GoogleLoginButton from '../auth/GoogleLoginButton';
@@ -68,7 +69,7 @@ function ReceiptUpload() {
   }, [receiptData, navigate, dispatch]);
 
   const syncOriginalPreview = (images) => {
-    dispatch(setOriginalImageUrl(images[0]?.preview || null));
+    dispatch(setOriginalImageUrls(images.map((img) => img.preview).filter(Boolean)));
   };
 
   const showCustomModal = (message) => {

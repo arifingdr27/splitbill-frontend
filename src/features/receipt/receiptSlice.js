@@ -6,6 +6,7 @@ const initialState = {
   loading: false,
   error: null,
   originalImageUrl: null,
+  originalImageUrls: [],
 };
 
 export const uploadReceipt = createAsyncThunk(
@@ -27,9 +28,19 @@ const receiptSlice = createSlice({
       state.receiptData = null;
       state.error = null;
       state.originalImageUrl = null;
+      state.originalImageUrls = [];
     },
     setOriginalImageUrl(state, action) {
-      state.originalImageUrl = action.payload;
+      const url = action.payload || null;
+      state.originalImageUrl = url;
+      state.originalImageUrls = url ? [url] : [];
+    },
+    setOriginalImageUrls(state, action) {
+      const urls = (Array.isArray(action.payload) ? action.payload : []).filter(
+        Boolean
+      );
+      state.originalImageUrls = urls;
+      state.originalImageUrl = urls[0] || null;
     },
     setEditedReceiptData(state, action) {
       state.receiptData = action.payload;
@@ -57,6 +68,7 @@ const receiptSlice = createSlice({
 export const {
   clearReceiptData,
   setOriginalImageUrl,
+  setOriginalImageUrls,
   setEditedReceiptData,
 } = receiptSlice.actions;
 

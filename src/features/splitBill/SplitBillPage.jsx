@@ -29,6 +29,7 @@ import {
 import { cloneReceipt } from '../../lib/receiptEdit';
 import { getUiLabels } from '../../lib/pdfLabels';
 import ImageLightbox from '../../components/ImageLightbox';
+import ReceiptImageCarousel from '../../components/ReceiptImageCarousel';
 
 function PeopleIcon({ className = 'h-4 w-4' }) {
   return (
@@ -98,7 +99,11 @@ function SplitBillPage() {
   const [patunganItemId, setPatunganItemId] = useState(null);
   const [patunganSelection, setPatunganSelection] = useState([]);
 
-  const { receiptData, originalImageUrl } = useSelector((state) => state.receipt);
+  const {
+    receiptData,
+    originalImageUrl,
+    originalImageUrls = [],
+  } = useSelector((state) => state.receipt);
   const friends = useSelector((state) => state.friends.friends);
   const {
     activePersonId,
@@ -120,6 +125,12 @@ function SplitBillPage() {
   const sharedItems = getSharedItems(items);
   const sharedTotal = getSharedItemsTotal(items);
   const currency = getReceiptCurrency(receiptData);
+  const receiptGallery =
+    originalImageUrls.length > 0
+      ? originalImageUrls
+      : originalImageUrl
+        ? [originalImageUrl]
+        : [];
   const personCount = friends.length;
   const sharedPerPerson =
     personCount > 0 ? splitEvenly(sharedTotal, personCount)[0] : 0;
@@ -318,21 +329,19 @@ function SplitBillPage() {
 
         <div className="flex-grow overflow-y-auto p-4">
           <div className="mb-4 bg-white overflow-hidden flex justify-center items-center">
-            {originalImageUrl && (
-              <button
-                type="button"
-                onClick={() => setPreviewImage(originalImageUrl)}
-                className="block w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-md"
-                aria-label={t.tapToEnlarge}
-              >
-                <img
-                  src={originalImageUrl}
-                  alt={t.receiptAlt}
-                  className="w-full h-auto object-cover rounded-md shadow-sm max-h-48"
-                />
-              </button>
-            )}
-            {!originalImageUrl && (
+            {receiptGallery.length > 0 ? (
+              <ReceiptImageCarousel
+                images={receiptGallery}
+                alt={t.receiptAlt}
+                enlargeLabel={t.tapToEnlarge}
+                prevLabel={t.prevPhoto}
+                nextLabel={t.nextPhoto}
+                photoOfLabel={t.photoOf}
+                onEnlarge={setPreviewImage}
+                className="w-full shadow-sm"
+                imgClassName="w-full h-auto object-cover rounded-md max-h-48"
+              />
+            ) : (
               <div className="w-full h-32 bg-gray-200 flex items-center justify-center text-gray-500 rounded-md">
                 {t.noReceiptImage}
               </div>
