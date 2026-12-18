@@ -13,7 +13,8 @@ import LanguageToggle from '../../components/LanguageToggle';
 import { getToken } from '../../api/client';
 import {
   EXTRACT_MAX_IMAGES,
-  isAllowedImageType,
+  isAllowedReceiptFile,
+  normalizeReceiptFile,
   MAX_IMAGE_BYTES,
   validateReceiptImages,
 } from '../../api/receiptApi';
@@ -90,12 +91,12 @@ function ReceiptUpload() {
     fileInputRef.current.click();
   };
 
-  const appendImage = (preview) => {
+  const appendImage = (preview, file) => {
     if (selectedImages.length >= EXTRACT_MAX_IMAGES) {
       showCustomModal(t.maxPhotosReached);
       return;
     }
-    const next = [...selectedImages, { preview }];
+    const next = [...selectedImages, file ? { preview, file } : { preview }];
     setSelectedImages(next);
     setPreviewIndex(next.length - 1);
     syncOriginalPreview(next);
@@ -112,7 +113,7 @@ function ReceiptUpload() {
       return;
     }
 
-    const blobs = selectedImages.map((img) => dataURLtoBlob(img.preview));
+    const blobs = selectedImages.map((img) => img.file || dataURLtoBlob(img.preview));
     const validation = validateReceiptImages(blobs);
     if (!validation.ok) {
       if (validation.code === 'tooMany') {
@@ -143,7 +144,8 @@ function ReceiptUpload() {
       showCustomModal(t.maxPhotosReached);
       return;
     }
-    if (!isAllowedImageType(file.type)) {
+    const receiptFile = normalizeReceiptFile(file);
+    if (!isAllowedReceiptFile(receiptFile)) {
       showCustomModal(t.invalidImageType);
       return;
     }
@@ -154,7 +156,7 @@ function ReceiptUpload() {
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      appendImage(reader.result);
+      appendImage(reader.result, receiptFile);
     };
     reader.readAsDataURL(file);
   };
@@ -525,7 +527,7 @@ function ReceiptUpload() {
 
         <input
           type="file"
-          accept="image/jpeg,image/jpg,image/png,.jpg,.jpeg,.png"
+          accept="image/jpeg,image/jpg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif"
           onChange={handleFileChange}
           className="hidden"
           ref={fileInputRef}

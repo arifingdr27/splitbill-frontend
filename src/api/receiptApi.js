@@ -4,16 +4,51 @@ import { normalizeReceiptResponse } from '../lib/receiptEdit';
 
 export const EXTRACT_MAX_IMAGES = 5;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MiB
-const ALLOWED_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+const ALLOWED_MIME = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/heic',
+  'image/heif',
+  'image/heic-sequence',
+  'image/heif-sequence',
+]);
+
+const EXT_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
+function mimeOf(type) {
+  return String(type || '').toLowerCase().split(';')[0].trim();
+}
 
 function blobExtension(blob) {
-  const type = (blob?.type || '').toLowerCase();
+  const type = mimeOf(blob?.type);
   if (type === 'image/png') return 'png';
+  if (type === 'image/heif' || type === 'image/heif-sequence') return 'heif';
+  if (type === 'image/heic' || type === 'image/heic-sequence') return 'heic';
   return 'jpg';
 }
 
 export function isAllowedImageType(type) {
-  return ALLOWED_MIME.has(String(type || '').toLowerCase());
+  return ALLOWED_MIME.has(mimeOf(type));
+}
+
+export function normalizeReceiptFile(file) {
+  const type = mimeOf(file?.type);
+  if (ALLOWED_MIME.has(type)) return file;
+  const ext = String(file?.name || '').split('.').pop()?.toLowerCase();
+  const mime = EXT_MIME[ext];
+  if (!mime) return file;
+  return new File([file], file.name, { type: mime, lastModified: file.lastModified });
+}
+
+export function isAllowedReceiptFile(file) {
+  return isAllowedImageType(normalizeReceiptFile(file)?.type);
 }
 
 export function validateReceiptImages(images) {
@@ -72,7 +107,7 @@ function mapBackendUploadMessage(raw) {
     return 'Ukuran unggahan terlalu besar. Maksimal 5 MB per foto.';
   }
   if (msg.includes('image must be jpg') || msg.includes('jpeg, or png')) {
-    return 'Format gambar harus JPG, JPEG, atau PNG.';
+    return 'Format gambar harus JPG, JPEG, PNG, atau HEIC.';
   }
   return null;
 }

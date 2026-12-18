@@ -41,13 +41,13 @@ const LABELS = {
       'Gagal mengakses kamera. Pastikan izin kamera telah diberikan.',
     addNextPhoto: 'Tambah foto bagian berikutnya',
     multiPhotoHint:
-      'Foto dari atas ke bawah. Biarkan sedikit overlap antar foto. Maks. 5 foto (JPG/PNG, ≤5 MB).',
+      'Foto dari atas ke bawah. Biarkan sedikit overlap antar foto. Maks. 5 foto (JPG/PNG/HEIC, ≤5 MB).',
     photoSegmentAlt: (n) => `Bagian resi ${n}`,
     movePhotoUp: 'Pindah ke atas',
     movePhotoDown: 'Pindah ke bawah',
     removePhoto: 'Hapus foto',
     maxPhotosReached: 'Maksimal 5 foto per unggahan.',
-    invalidImageType: 'Format gambar harus JPG, JPEG, atau PNG.',
+    invalidImageType: 'Format gambar harus JPG, JPEG, PNG, atau HEIC.',
     imageTooLarge: (n) =>
       `Foto ${n} terlalu besar. Maksimal 5 MB per foto.`,
 
@@ -229,13 +229,13 @@ const LABELS = {
       'Could not access the camera. Please allow camera permission.',
     addNextPhoto: 'Add next section photo',
     multiPhotoHint:
-      'Shoot top to bottom. Leave a little overlap between photos. Max 5 photos (JPG/PNG, ≤5 MB).',
+      'Shoot top to bottom. Leave a little overlap between photos. Max 5 photos (JPG/PNG/HEIC, ≤5 MB).',
     photoSegmentAlt: (n) => `Receipt section ${n}`,
     movePhotoUp: 'Move up',
     movePhotoDown: 'Move down',
     removePhoto: 'Remove photo',
     maxPhotosReached: 'Maximum 5 photos per upload.',
-    invalidImageType: 'Image must be JPG, JPEG, or PNG.',
+    invalidImageType: 'Image must be JPG, JPEG, PNG, or HEIC.',
     imageTooLarge: (n) =>
       `Photo ${n} is too large. Maximum 5 MB per photo.`,
 
